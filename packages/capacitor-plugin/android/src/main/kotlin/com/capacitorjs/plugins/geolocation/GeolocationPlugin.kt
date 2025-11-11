@@ -50,7 +50,11 @@ class GeolocationPlugin : Plugin() {
             ActivityResultContracts.StartIntentSenderForResult()
         ) { result ->
             CoroutineScope(Dispatchers.Main).launch {
-                controller.onResolvableExceptionResult(result.resultCode)
+                try {
+                    controller.onResolvableExceptionResult(result.resultCode)
+                } catch (e: UninitializedPropertyAccessException) {
+                    e.printStackTrace()
+                }
             }
         }
 
@@ -105,7 +109,8 @@ class GeolocationPlugin : Plugin() {
      * @param call the plugin call
      */
     @PluginMethod(returnType = PluginMethod.RETURN_CALLBACK)
-    fun watchPosition(call: PluginCall) {
+    fun watchPosition(call: PluginCall?) {
+        if (call == null) return
         handlePermissionRequest(call, "completeWatchPosition") { startWatch(call) }
     }
 
@@ -134,7 +139,8 @@ class GeolocationPlugin : Plugin() {
      * @param call the plugin call
      */
     @PermissionCallback
-    private fun completeCurrentPosition(call: PluginCall) {
+    private fun completeCurrentPosition(call: PluginCall?) {
+        if (call == null) return
         handlePermissionResult(call) { getPosition(call) }
     }
 
@@ -325,17 +331,23 @@ class GeolocationPlugin : Plugin() {
      * @param call the plugin call
      * @return IONGLOCLocationOptions object
      */
-    private fun createOptions(call: PluginCall): IONGLOCLocationOptions {
-        val timeout = call.getNumber("timeout", 10000)
-        val maximumAge = call.getNumber("maximumAge", 0)
-        val enableHighAccuracy = call.getBoolean("enableHighAccuracy", false) ?: false
-        val minimumUpdateInterval = call.getNumber("minimumUpdateInterval", 5000)
+    private fun createOptions(call: PluginCall?): IONGLOCLocationOptions {
+        fun number(name: String, defaultValue: Long): Long =
+            call?.getLong(name)
+                ?: call?.getInt(name)?.toLong()
+                ?: defaultValue
 
-        val locationOptions = IONGLOCLocationOptions(timeout, maximumAge, enableHighAccuracy, minimumUpdateInterval)
+        val timeout = number("timeout", 10000L)
+        val maximumAge = number("maximumAge", 0L)
+        val enableHighAccuracy = call?.getBoolean("enableHighAccuracy", false) ?: false
+        val minimumUpdateInterval = number("minimumUpdateInterval", 5000L)
 
-        return locationOptions
+        return IONGLOCLocationOptions(
+            timeout,
+            maximumAge,
+            enableHighAccuracy,
+            minimumUpdateInterval
+        )
     }
 
-    private fun PluginCall.getNumber(name: String, defaultValue: Long): Long =
-        getLong(name) ?: getInt(name)?.toLong() ?: defaultValue
 }
